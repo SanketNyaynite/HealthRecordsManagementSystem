@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Folder Include="App_Data\MedicalDocuments\" />
     <Folder Include="Components\Account\" />
     <Folder Include="DTOs\" />
     <Folder Include="Authentication\" />

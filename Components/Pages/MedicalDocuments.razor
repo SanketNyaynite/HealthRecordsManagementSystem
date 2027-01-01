@@ -1,0 +1,477 @@
+﻿@page "/medical-documents"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using System.Text
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize]
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IWebHostEnvironment Environment
+@inject IJSRuntime JS
+
+<PageTitle>Medical Documents</PageTitle>
+
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Medical Documents</h2>
+            <p class="text-muted">Upload and manage your medical records.</p>
+        </div>
+        <span class="badge bg-primary fs-6">
+            @Documents.Count Documents
+        </span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="alert @MessageClass alert-dismissible">
+            @Message
+            <button type="button" class="btn-close"
+                    @onclick="() => Message = null"></button>
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Upload Medical Document</h5>
+        </div>
+
+        <div class="card-body">
+            <EditForm Model="Form" OnValidSubmit="UploadAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Document Title *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Title" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Category</label>
+                        <InputSelect class="form-select"
+                                     @bind-Value="Form.Category">
+                            <option value="">Select category</option>
+                            <option>Lab Report</option>
+                            <option>Prescription</option>
+                            <option>Medical Imaging</option>
+                            <option>Discharge Summary</option>
+                            <option>Consultation Report</option>
+                            <option>Vaccination Record</option>
+                            <option>Other</option>
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Healthcare Provider</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Provider" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Document Date</label>
+                        <InputDate class="form-control"
+                                   @bind-Value="Form.DocumentDate" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control"
+                                       rows="3"
+                                       @bind-Value="Form.Description" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Select File *</label>
+                        <InputFile OnChange="OnFileSelected"
+                                   accept=".pdf,.jpg,.jpeg,.png"
+                                   class="form-control" />
+
+                        <div class="form-text">
+                            PDF, JPG, JPEG or PNG. Maximum file size: 10 MB.
+                        </div>
+
+                        @if (SelectedFile != null)
+                        {
+                            <p class="small text-success mt-2">
+                                Selected: @SelectedFile.Name
+                            </p>
+                        }
+                    </div>
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary mt-4"
+                        disabled="@Saving">
+                    @(Saving ? "Uploading..." : "Upload Document")
+                </button>
+
+            </EditForm>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white">
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <h5 class="mb-0">My Documents</h5>
+                </div>
+
+                <div class="col-md-6 mt-2 mt-md-0">
+                    <input class="form-control"
+                           placeholder="Search documents..."
+                           @bind="SearchTerm"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+        </div>
+
+        <div class="card-body">
+
+            @if (Loading)
+            {
+                <p>Loading documents...</p>
+            }
+            else if (!FilteredDocuments.Any())
+            {
+                <div class="text-center py-5">
+                    <h6>No documents found</h6>
+                    <p class="text-muted">
+                        Upload your first medical document above.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Document</th>
+                                <th>Category</th>
+                                <th>Provider</th>
+                                <th>Date</th>
+                                <th>Size</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var doc in FilteredDocuments)
+                            {
+                                <tr @key="doc.Id">
+                                    <td>
+                                        <strong>@doc.Title</strong>
+                                        <div class="small text-muted">
+                                            @doc.OriginalFileName
+                                        </div>
+                                    </td>
+
+                                    <td>@(doc.Category ?? "-")</td>
+                                    <td>@(doc.Provider ?? "-")</td>
+                                    <td>@doc.DocumentDate.ToString("MMM dd, yyyy")</td>
+                                    <td>@FormatFileSize(doc.FileSizeBytes)</td>
+
+                                    <td>
+                                        <a href="/documents/download/@doc.Id"
+                                           class="btn btn-sm btn-outline-primary">
+                                            Download
+                                        </a>
+
+                                        <button class="btn btn-sm btn-outline-danger ms-1"
+                                                @onclick="() => DeleteAsync(doc.Id)">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+</div>
+
+@code {
+    private const long MaxFileSize = 10 * 1024 * 1024;
+
+    private string? CurrentUserId;
+    private IBrowserFile? SelectedFile;
+
+    private List<MedicalDocument> Documents = new();
+
+    private UploadFormModel Form = new();
+
+    private string SearchTerm = "";
+    private string? Message;
+    private string MessageClass = "alert-info";
+
+    private bool Loading = true;
+    private bool Saving;
+
+    private IEnumerable<MedicalDocument> FilteredDocuments =>
+        Documents.Where(d =>
+            string.IsNullOrWhiteSpace(SearchTerm) ||
+            d.Title.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
+            (d.Category?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (d.Provider?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState =
+            await AuthStateProvider.GetAuthenticationStateAsync();
+
+        CurrentUserId = authState.User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!string.IsNullOrWhiteSpace(CurrentUserId))
+        {
+            await LoadDocumentsAsync();
+        }
+
+        Loading = false;
+    }
+
+    private async Task LoadDocumentsAsync()
+    {
+        Documents = await Db.MedicalDocuments
+            .Where(d => d.UserId == CurrentUserId)
+            .OrderByDescending(d => d.DocumentDate)
+            .ToListAsync();
+    }
+
+    private void OnFileSelected(InputFileChangeEventArgs e)
+    {
+        SelectedFile = e.File;
+        Message = null;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentUserId))
+            return;
+
+        if (SelectedFile == null)
+        {
+            ShowMessage("Please select a document.", "alert-warning");
+            return;
+        }
+
+        Saving = true;
+        Message = null;
+
+        string? savedPath = null;
+
+        try
+        {
+            var extension =
+                Path.GetExtension(SelectedFile.Name).ToLowerInvariant();
+
+            if (SelectedFile.Size <= 0 ||
+                SelectedFile.Size > MaxFileSize)
+            {
+                ShowMessage("File must be between 1 byte and 10 MB.",
+                    "alert-danger");
+                return;
+            }
+
+            var validType = extension switch
+            {
+                ".pdf" => SelectedFile.ContentType == "application/pdf",
+                ".jpg" or ".jpeg" => SelectedFile.ContentType == "image/jpeg",
+                ".png" => SelectedFile.ContentType == "image/png",
+                _ => false
+            };
+
+            if (!validType)
+            {
+                ShowMessage("Unsupported file type or MIME type.",
+                    "alert-danger");
+                return;
+            }
+
+            // Verify actual file signature.
+            var signature = new byte[8];
+            int bytesRead;
+
+            await using (var stream =
+                SelectedFile.OpenReadStream(MaxFileSize))
+            {
+                bytesRead = await stream.ReadAsync(signature.AsMemory());
+            }
+
+            if (!IsValidSignature(extension, signature, bytesRead))
+            {
+                ShowMessage("The file contents do not match its extension.",
+                    "alert-danger");
+                return;
+            }
+
+            var storageDirectory = Path.Combine(
+                Environment.ContentRootPath,
+                "App_Data",
+                "MedicalDocuments");
+
+            Directory.CreateDirectory(storageDirectory);
+
+            var storedFileName = Guid.NewGuid().ToString("N") + extension;
+
+            savedPath = Path.Combine(storageDirectory, storedFileName);
+
+            await using (var source =
+                SelectedFile.OpenReadStream(MaxFileSize))
+            await using (var destination = new FileStream(
+                savedPath, FileMode.CreateNew, FileAccess.Write))
+            {
+                await source.CopyToAsync(destination);
+            }
+
+            var document = new MedicalDocument
+            {
+                UserId = CurrentUserId,
+                Title = Form.Title.Trim(),
+                Category = Form.Category,
+                Provider = Form.Provider,
+                DocumentDate = Form.DocumentDate,
+                Description = Form.Description,
+                StoredFileName = storedFileName,
+                OriginalFileName = Path.GetFileName(SelectedFile.Name),
+                ContentType = SelectedFile.ContentType,
+                FileSizeBytes = SelectedFile.Size,
+                UploadedAt = DateTime.UtcNow
+            };
+
+            Db.MedicalDocuments.Add(document);
+            await Db.SaveChangesAsync();
+
+            await LoadDocumentsAsync();
+
+            Form = new UploadFormModel();
+            SelectedFile = null;
+
+            ShowMessage("Medical document uploaded successfully.",
+                "alert-success");
+        }
+        catch
+        {
+            if (savedPath != null && File.Exists(savedPath))
+                File.Delete(savedPath);
+
+            ShowMessage("Upload failed. Please try again.",
+                "alert-danger");
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    private static bool IsValidSignature(
+        string extension, byte[] bytes, int count)
+    {
+        return extension switch
+        {
+            ".pdf" => count >= 5 &&
+                      Encoding.ASCII.GetString(bytes, 0, 5) == "%PDF-",
+
+            ".jpg" or ".jpeg" => count >= 3 &&
+                                 bytes[0] == 0xFF &&
+                                 bytes[1] == 0xD8 &&
+                                 bytes[2] == 0xFF,
+
+            ".png" => count >= 8 &&
+                      bytes.SequenceEqual(new byte[]
+                      {
+                          0x89, 0x50, 0x4E, 0x47,
+                          0x0D, 0x0A, 0x1A, 0x0A
+                      }),
+
+            _ => false
+        };
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm", "Are you sure you want to delete this document?");
+
+        if (!confirmed || string.IsNullOrWhiteSpace(CurrentUserId))
+            return;
+
+        var document = await Db.MedicalDocuments
+            .FirstOrDefaultAsync(d =>
+                d.Id == id && d.UserId == CurrentUserId);
+
+        if (document == null)
+            return;
+
+        try
+        {
+            var path = Path.Combine(
+                Environment.ContentRootPath,
+                "App_Data",
+                "MedicalDocuments",
+                document.StoredFileName);
+
+            if (File.Exists(path))
+                File.Delete(path);
+
+            Db.MedicalDocuments.Remove(document);
+            await Db.SaveChangesAsync();
+
+            await LoadDocumentsAsync();
+
+            ShowMessage("Document deleted successfully.",
+                "alert-success");
+        }
+        catch
+        {
+            ShowMessage("Unable to delete the document.",
+                "alert-danger");
+        }
+    }
+
+    private void ShowMessage(string message, string cssClass)
+    {
+        Message = message;
+        MessageClass = cssClass;
+    }
+
+    private static string FormatFileSize(long bytes)
+    {
+        return bytes < 1024 * 1024
+            ? $"{bytes / 1024.0:F1} KB"
+            : $"{bytes / (1024.0 * 1024.0):F2} MB";
+    }
+
+    private sealed class UploadFormModel
+    {
+        [Required(ErrorMessage = "Document title is required.")]
+        [StringLength(150)]
+        public string Title { get; set; } = "";
+
+        public string? Category { get; set; }
+
+        [StringLength(150)]
+        public string? Provider { get; set; }
+
+        public DateTime DocumentDate { get; set; } = DateTime.Today;
+
+        [StringLength(500)]
+        public string? Description { get; set; }
+    }
+}

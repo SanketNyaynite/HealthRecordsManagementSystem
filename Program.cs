@@ -4,6 +4,7 @@ using HealthRecordsManagementSystem.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -100,5 +101,55 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapRazorPages();
+
+
+app.MapGet("/documents/download/{id:int}",
+    async (
+        int id,
+        ApplicationDbContext db,
+        HttpContext context,
+        IWebHostEnvironment environment) =>
+    {
+        var userId = context.User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrWhiteSpace(userId))
+            return Results.Unauthorized();
+
+        var document = await db.MedicalDocuments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d =>
+                d.Id == id && d.UserId == userId);
+
+        if (document == null)
+            return Results.NotFound();
+
+        var directory = Path.Combine(
+            environment.ContentRootPath,
+            "App_Data",
+            "MedicalDocuments");
+
+        var fullPath = Path.GetFullPath(
+            Path.Combine(directory, document.StoredFileName));
+
+        var rootPath = Path.GetFullPath(directory)
+            + Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(
+            rootPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.BadRequest();
+        }
+
+        if (!File.Exists(fullPath))
+            return Results.NotFound();
+
+        return Results.File(
+            fullPath,
+            document.ContentType,
+            document.OriginalFileName);
+    })
+    .RequireAuthorization();
+
 
 app.Run();
