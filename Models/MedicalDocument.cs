@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 
 namespace HealthRecordsManagementSystem.Models;
 
@@ -19,6 +20,12 @@ public class MedicalDocument
     public string? Provider { get; set; }
 
     public DateTime DocumentDate { get; set; }
+
+    [MaxLength(80)]
+    public string? VisitType { get; set; }
+
+    [Range(0, 1000000)]
+    public decimal? VisitCost { get; set; }
 
     [MaxLength(500)]
     public string? Description { get; set; }

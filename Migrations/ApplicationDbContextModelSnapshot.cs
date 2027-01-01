@@ -336,6 +336,13 @@ namespace HealthRecordsManagementSystem.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("VisitCost")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VisitType")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("UserId", "DocumentDate");

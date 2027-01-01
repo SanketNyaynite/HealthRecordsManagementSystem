@@ -1,0 +1,847 @@
+﻿@page "/lab-reports"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.EntityFrameworkCore
+@using HealthRecordsManagementSystem.Services
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IWebHostEnvironment Environment
+@inject PdfExtractionService PdfService
+@inject LabResultParser LabParser
+
+<PageTitle>Lab Reports</PageTitle>
+
+<div class="container-fluid py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3>Lab Reports</h3>
+            <p class="text-muted mb-0">
+                Upload and manage complete laboratory reports.
+            </p>
+        </div>
+        <span class="badge bg-primary">@Reports.Count Reports</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="alert alert-info">@Message</div>
+    }
+
+    <!-- Upload Report -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Upload Lab Report</h5>
+        </div>
+
+        <div class="card-body">
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <label class="form-label">Report Title</label>
+                    <input class="form-control"
+                           @bind="ReportTitle"
+                           placeholder="e.g. Annual Blood Test" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Healthcare Provider / Lab</label>
+                    <input class="form-control"
+                           @bind="Provider"
+                           placeholder="e.g. Quest Diagnostics" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Report Date</label>
+                    <InputDate class="form-control"
+                               @bind-Value="ReportDate" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Select Report</label>
+                    <InputFile OnChange="HandleFileSelection"
+                               accept=".pdf,.jpg,.jpeg,.png"
+                               class="form-control" />
+
+                    @if (SelectedFile != null)
+                    {
+                        <small class="text-muted">
+                            Selected: @SelectedFile.Name
+                        </small>
+                    }
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label">Description (Optional)</label>
+                    <textarea class="form-control"
+                              rows="2"
+                              @bind="Description"
+                              placeholder="Additional information about this report">
+                    </textarea>
+                </div>
+
+                <div class="col-12">
+                    <button class="btn btn-primary"
+                            @onclick="UploadReport"
+                            disabled="@IsUploading">
+                        @(IsUploading ? "Uploading..." : "Upload Report")
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Uploaded Reports -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Uploaded Reports</h5>
+        </div>
+
+        <div class="card-body">
+
+            <input class="form-control mb-3"
+                   placeholder="Search by title or provider..."
+                   @bind="SearchTerm"
+                   @bind:event="oninput" />
+
+            @if (IsLoading)
+            {
+                <p>Loading reports...</p>
+            }
+            else if (!FilteredReports.Any())
+            {
+                <div class="text-center py-5">
+                    <h6>No lab reports found</h6>
+                    <p class="text-muted">
+                        Upload your first laboratory report above.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Report</th>
+                                <th>Provider</th>
+                                <th>Report Date</th>
+                                <th>Uploaded</th>
+                                <th>File</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var report in FilteredReports)
+                            {
+                                <tr @key="report.Id">
+
+                                    <td>
+                                        <strong>@report.Title</strong>
+
+                                        @if (!string.IsNullOrWhiteSpace(report.Description))
+                                        {
+                                            <div class="small text-muted">
+                                                @report.Description
+                                            </div>
+                                        }
+                                    </td>
+
+                                    <td>@report.Provider</td>
+
+                                    <td>
+                                        @report.DocumentDate.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <td>
+                                        @report.UploadedAt.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-secondary">
+                                            @System.IO.Path.GetExtension(report.OriginalFileName).ToUpperInvariant()
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <a class="btn btn-sm btn-outline-primary me-1"
+                                           href="/documents/download/@report.Id"
+                                           target="_blank">
+                                            View
+                                        </a>
+
+                                        <button class="btn btn-sm btn-outline-success me-1"
+                                                @onclick="() => ExtractReportText(report)">
+                                            Extract Text
+                                        </button>
+
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteReport(report)">
+                                            Delete
+                                        </button>
+                                    </td>
+
+                                </tr>
+                            }
+                        </tbody>
+
+                    </table>
+                </div>
+            }
+
+        </div>
+    </div>
+
+    <!-- Extraction Status -->
+    @if (!string.IsNullOrWhiteSpace(ExtractionMessage))
+    {
+        <div class="alert alert-info mt-4">
+            @ExtractionMessage
+        </div>
+    }
+
+    <!-- Extracted Text -->
+    @if (!string.IsNullOrWhiteSpace(ExtractedText))
+    {
+        <div class="card shadow-sm mt-4">
+
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <strong>Extracted Report Text</strong>
+
+                <button class="btn btn-sm btn-primary"
+                        @onclick="ParseExtractedText">
+                    Identify Lab Results
+                </button>
+            </div>
+
+            <div class="card-body">
+                <p class="text-muted small">
+                    Selected report: @SelectedReportTitle
+                </p>
+
+                <pre style="white-space: pre-wrap; overflow-wrap: anywhere;">@ExtractedText</pre>
+            </div>
+
+        </div>
+    }
+
+    <!-- Review Parsed Results: displayed only once -->
+    @if (ParsedResults.Count > 0)
+    {
+        <div class="card shadow-sm mt-4">
+
+            <div class="card-header bg-white">
+                <h5 class="mb-1">Review Extracted Results</h5>
+
+                <span class="text-muted small">
+                    Verify every value against the original report before saving.
+                </span>
+
+                <div class="small text-muted mt-1">
+                    Report: @SelectedReportTitle
+                </div>
+            </div>
+
+            <div class="card-body">
+
+                <div class="alert alert-warning">
+                    Automatically extracted results may contain errors.
+                    Review test names, values, units, and reference ranges.
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Select</th>
+                                <th>Test</th>
+                                <th>Result</th>
+                                <th>Unit</th>
+                                <th>Reference Min</th>
+                                <th>Reference Max</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var result in ParsedResults)
+                            {
+                                <tr @key="result">
+
+                                    <td>
+                                        <input type="checkbox"
+                                               @bind="result.IsSelected" />
+                                    </td>
+
+                                    <td>
+                                        <input class="form-control"
+                                               @bind="result.TestName" />
+                                    </td>
+
+                                    <td>
+                                        <input type="number"
+                                               step="any"
+                                               class="form-control"
+                                               @bind="result.ResultValue" />
+                                    </td>
+
+                                    <td>
+                                        <input class="form-control"
+                                               @bind="result.Unit" />
+                                    </td>
+
+                                    <td>
+                                        <input type="number"
+                                               step="any"
+                                               class="form-control"
+                                               @bind="result.ReferenceMin" />
+                                    </td>
+
+                                    <td>
+                                        <input type="number"
+                                               step="any"
+                                               class="form-control"
+                                               @bind="result.ReferenceMax" />
+                                    </td>
+
+                                </tr>
+                            }
+                        </tbody>
+
+                    </table>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+
+                    <button class="btn btn-outline-secondary"
+                            @onclick="SelectAllResults">
+                        Select All
+                    </button>
+
+                    <button class="btn btn-outline-secondary"
+                            @onclick="DeselectAllResults">
+                        Deselect All
+                    </button>
+
+                    <button class="btn btn-success"
+                            @onclick="SaveConfirmedResults"
+                            disabled="@IsSavingResults">
+                        @(IsSavingResults ? "Saving..." : "Save Confirmed Results")
+                    </button>
+
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ParserMessage))
+                {
+                    <div class="alert alert-info mt-3 mb-0">
+                        @ParserMessage
+                    </div>
+                }
+
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private const long MaxFileSize = 10 * 1024 * 1024;
+
+    private List<MedicalDocument> Reports = new();
+
+    private IBrowserFile? SelectedFile;
+
+    private string CurrentUserId = "";
+
+    private string ReportTitle = "";
+    private string Provider = "";
+    private string Description = "";
+    private string SearchTerm = "";
+
+    private string SelectedReportTitle = "";
+
+    private DateTime ReportDate = DateTime.Today;
+
+    private bool IsLoading = true;
+    private bool IsUploading;
+    private bool IsSavingResults;
+
+    private string Message = "";
+    private string ExtractionMessage = "";
+    private string ExtractedText = "";
+    private string ParserMessage = "";
+
+    private List<ParsedLabResult> ParsedResults = new();
+
+    private int? SelectedReportId;
+
+    private IEnumerable<MedicalDocument> FilteredReports =>
+        Reports.Where(r =>
+            string.IsNullOrWhiteSpace(SearchTerm) ||
+            r.Title.Contains(
+                SearchTerm,
+                StringComparison.OrdinalIgnoreCase) ||
+            (r.Provider ?? "").Contains(
+                SearchTerm,
+                StringComparison.OrdinalIgnoreCase));
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState =
+            await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        CurrentUserId =
+            authState.User.FindFirstValue(
+                ClaimTypes.NameIdentifier) ?? "";
+
+        await LoadReports();
+    }
+
+
+    private async Task LoadReports()
+    {
+        IsLoading = true;
+
+        Reports = await Db.MedicalDocuments
+            .AsNoTracking()
+            .Where(d =>
+                d.UserId == CurrentUserId &&
+                d.Category == "Lab Report")
+            .OrderByDescending(d => d.DocumentDate)
+            .ToListAsync();
+
+        IsLoading = false;
+    }
+
+
+    private void HandleFileSelection(InputFileChangeEventArgs e)
+    {
+        SelectedFile = e.File;
+        Message = "";
+    }
+
+
+    private async Task UploadReport()
+    {
+        if (IsUploading)
+            return;
+
+        if (string.IsNullOrWhiteSpace(CurrentUserId))
+        {
+            Message = "Unable to identify the signed-in user.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ReportTitle))
+        {
+            Message = "Please enter a report title.";
+            return;
+        }
+
+        if (SelectedFile == null)
+        {
+            Message = "Please select a PDF, JPG, JPEG, or PNG file.";
+            return;
+        }
+
+        var extension =
+            Path.GetExtension(SelectedFile.Name).ToLowerInvariant();
+
+        var allowedExtensions =
+            new[] { ".pdf", ".jpg", ".jpeg", ".png" };
+
+        if (!allowedExtensions.Contains(extension))
+        {
+            Message = "Unsupported file type.";
+            return;
+        }
+
+        if (SelectedFile.Size <= 0 ||
+            SelectedFile.Size > MaxFileSize)
+        {
+            Message = "The file must be smaller than 10 MB.";
+            return;
+        }
+
+        IsUploading = true;
+
+        try
+        {
+            byte[] fileBytes;
+
+            await using (var stream =
+                SelectedFile.OpenReadStream(MaxFileSize))
+            {
+                using var memoryStream = new MemoryStream();
+
+                await stream.CopyToAsync(memoryStream);
+
+                fileBytes = memoryStream.ToArray();
+            }
+
+            bool validSignature = extension switch
+            {
+                ".pdf" =>
+                    fileBytes.Length >= 5 &&
+                    System.Text.Encoding.ASCII.GetString(
+                        fileBytes, 0, 5) == "%PDF-",
+
+                ".jpg" or ".jpeg" =>
+                    fileBytes.Length >= 3 &&
+                    fileBytes[0] == 0xFF &&
+                    fileBytes[1] == 0xD8 &&
+                    fileBytes[2] == 0xFF,
+
+                ".png" =>
+                    fileBytes.Length >= 8 &&
+                    fileBytes.Take(8).SequenceEqual(
+                        new byte[]
+                        {
+                            137, 80, 78, 71, 13, 10, 26, 10
+                        }),
+
+                _ => false
+            };
+
+            if (!validSignature)
+            {
+                Message =
+                    "The selected file does not appear to be a valid PDF or image.";
+
+                return;
+            }
+
+            var storedFileName =
+                $"{Guid.NewGuid():N}{extension}";
+
+            var directory = Path.Combine(
+                Environment.ContentRootPath,
+                "App_Data",
+                "MedicalDocuments");
+
+            Directory.CreateDirectory(directory);
+
+            var fullPath =
+                Path.Combine(directory, storedFileName);
+
+            await File.WriteAllBytesAsync(
+                fullPath, fileBytes);
+
+            var document = new MedicalDocument
+            {
+                UserId = CurrentUserId,
+                Title = ReportTitle.Trim(),
+                Category = "Lab Report",
+                Provider = Provider.Trim(),
+                DocumentDate = ReportDate,
+                Description = Description.Trim(),
+                StoredFileName = storedFileName,
+                OriginalFileName =
+                    Path.GetFileName(SelectedFile.Name),
+                ContentType = extension == ".pdf"
+                    ? "application/pdf"
+                    : extension == ".png"
+                        ? "image/png"
+                        : "image/jpeg",
+                FileSizeBytes = fileBytes.Length,
+                UploadedAt = DateTime.UtcNow
+            };
+
+            Db.MedicalDocuments.Add(document);
+
+            await Db.SaveChangesAsync();
+
+            ReportTitle = "";
+            Provider = "";
+            Description = "";
+            ReportDate = DateTime.Today;
+            SelectedFile = null;
+
+            Message = "Lab report uploaded successfully.";
+
+            await LoadReports();
+        }
+        catch (Exception)
+        {
+            Message =
+                "Upload failed. Please check the file and try again.";
+        }
+        finally
+        {
+            IsUploading = false;
+        }
+    }
+
+
+    private async Task DeleteReport(MedicalDocument report)
+    {
+        var document =
+            await Db.MedicalDocuments.FirstOrDefaultAsync(d =>
+                d.Id == report.Id &&
+                d.UserId == CurrentUserId &&
+                d.Category == "Lab Report");
+
+        if (document == null)
+            return;
+
+        var directory = Path.Combine(
+            Environment.ContentRootPath,
+            "App_Data",
+            "MedicalDocuments");
+
+        var fullPath = Path.GetFullPath(
+            Path.Combine(directory, document.StoredFileName));
+
+        var rootPath =
+            Path.GetFullPath(directory) +
+            Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(
+            rootPath,
+            StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (File.Exists(fullPath))
+            File.Delete(fullPath);
+
+        Db.MedicalDocuments.Remove(document);
+
+        await Db.SaveChangesAsync();
+
+        if (SelectedReportId == document.Id)
+        {
+            ResetExtraction();
+        }
+
+        Message = "Lab report deleted.";
+
+        await LoadReports();
+    }
+
+
+    private void ExtractReportText(MedicalDocument report)
+    {
+        ResetExtraction();
+
+        SelectedReportId = report.Id;
+        SelectedReportTitle = report.Title;
+
+        if (!report.OriginalFileName.EndsWith(
+            ".pdf",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ExtractionMessage =
+                "Text extraction currently supports PDF files only.";
+
+            return;
+        }
+
+        try
+        {
+            var directory = Path.Combine(
+                Environment.ContentRootPath,
+                "App_Data",
+                "MedicalDocuments");
+
+            var filePath = Path.GetFullPath(
+                Path.Combine(directory, report.StoredFileName));
+
+            var rootPath =
+                Path.GetFullPath(directory) +
+                Path.DirectorySeparatorChar;
+
+            if (!filePath.StartsWith(
+                rootPath,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                ExtractionMessage = "Invalid file location.";
+                return;
+            }
+
+            ExtractedText =
+                PdfService.ExtractText(filePath);
+
+            if (string.IsNullOrWhiteSpace(ExtractedText))
+            {
+                ExtractionMessage =
+                    "No selectable text found. This may be a scanned PDF.";
+            }
+            else
+            {
+                ExtractionMessage =
+                    "Text extracted successfully. Review it and identify the lab results below.";
+            }
+        }
+        catch (Exception)
+        {
+            ExtractionMessage =
+                "Could not extract text from this PDF.";
+        }
+    }
+
+
+    private void ParseExtractedText()
+    {
+        ParsedResults.Clear();
+        ParserMessage = "";
+
+        if (string.IsNullOrWhiteSpace(ExtractedText))
+        {
+            ParserMessage =
+                "No extracted text is available.";
+
+            return;
+        }
+
+        ParsedResults =
+            LabParser.Parse(ExtractedText);
+
+        ParserMessage = ParsedResults.Count == 0
+            ? "No results could be confidently identified. The report may use an unsupported layout."
+            : $"Found {ParsedResults.Count} possible results. Review each before saving.";
+    }
+
+
+    private void SelectAllResults()
+    {
+        foreach (var result in ParsedResults)
+        {
+            result.IsSelected = true;
+        }
+    }
+
+
+    private void DeselectAllResults()
+    {
+        foreach (var result in ParsedResults)
+        {
+            result.IsSelected = false;
+        }
+    }
+
+
+    private async Task SaveConfirmedResults()
+    {
+        if (IsSavingResults)
+            return;
+
+        if (SelectedReportId == null)
+        {
+            ParserMessage =
+                "Please extract results from a report first.";
+
+            return;
+        }
+
+        var selected = ParsedResults
+            .Where(r =>
+                r.IsSelected &&
+                !string.IsNullOrWhiteSpace(r.TestName))
+            .ToList();
+
+        if (!selected.Any())
+        {
+            ParserMessage =
+                "Select at least one valid result.";
+
+            return;
+        }
+
+        IsSavingResults = true;
+
+        try
+        {
+            var report =
+                await Db.MedicalDocuments.FirstOrDefaultAsync(d =>
+                    d.Id == SelectedReportId &&
+                    d.UserId == CurrentUserId &&
+                    d.Category == "Lab Report");
+
+            if (report == null)
+            {
+                ParserMessage = "Original report not found.";
+                return;
+            }
+
+            var existingNames = await Db.LabResults
+                .Where(r =>
+                    r.UserId == CurrentUserId &&
+                    r.MedicalDocumentId == report.Id)
+                .Select(r => r.TestName)
+                .ToListAsync();
+
+            var existingNameSet = new HashSet<string>(
+                existingNames,
+                StringComparer.OrdinalIgnoreCase);
+
+            var newResults = new List<ParsedLabResult>();
+
+            foreach (var result in selected)
+            {
+                var testName = result.TestName.Trim();
+
+                if (!existingNameSet.Add(testName))
+                    continue;
+
+                newResults.Add(result);
+            }
+
+            foreach (var result in newResults)
+            {
+                Db.LabResults.Add(new LabResult
+                {
+                    UserId = CurrentUserId,
+                    TestName = result.TestName.Trim(),
+                    TestDate = report.DocumentDate,
+                    ResultValue = result.ResultValue,
+                    Unit = result.Unit,
+                    ReferenceMin = result.ReferenceMin,
+                    ReferenceMax = result.ReferenceMax,
+                    Provider = report.Provider,
+                    MedicalDocumentId = report.Id,
+                    Notes = "Imported from uploaded lab report.",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            await Db.SaveChangesAsync();
+
+            ParserMessage =
+                $"{newResults.Count} results saved successfully. " +
+                $"{selected.Count - newResults.Count} duplicates skipped. " +
+                "Open Lab Results to view the shared workspace.";
+        }
+        catch (Exception)
+        {
+            ParserMessage =
+                "Unable to save the selected results. Please try again.";
+        }
+        finally
+        {
+            IsSavingResults = false;
+        }
+    }
+
+
+    private void ResetExtraction()
+    {
+        SelectedReportId = null;
+        SelectedReportTitle = "";
+        ExtractedText = "";
+        ExtractionMessage = "";
+        ParserMessage = "";
+        ParsedResults.Clear();
+    }
+
+}

@@ -1,0 +1,647 @@
+﻿@page "/lab-results"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize]
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+<PageTitle>Lab Results</PageTitle>
+
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Lab Results</h2>
+            <p class="text-muted">
+                Your current workspace for manually entered and imported lab results.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary fs-6">
+                @Results.Count Results
+            </span>
+
+            <button class="btn btn-outline-danger"
+                    @onclick="ClearTableAsync"
+                    disabled="@(Results.Count == 0)">
+                Clear Table
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="alert @MessageClass">@Message</div>
+    }
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-3">
+            <div class="card shadow-sm p-3">
+                <span class="text-muted">Total Results</span>
+                <h3>@Results.Count</h3>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm p-3">
+                <span class="text-muted">Within Reference Range</span>
+                <h3 class="text-success">
+                    @Results.Count(IsWithinRange)
+                </h3>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm p-3">
+                <span class="text-muted">Outside Reference Range</span>
+                <h3 class="text-danger">
+                    @Results.Count(IsOutsideRange)
+                </h3>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm p-3">
+                <span class="text-muted">Range Unavailable</span>
+                <h3 class="text-secondary">
+                    @Results.Count(x =>
+                    !x.ReferenceMin.HasValue &&
+                    !x.ReferenceMax.HasValue)
+                </h3>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">
+                @(EditingId == null ? "Add Lab Result" : "Edit Lab Result")
+            </h5>
+        </div>
+
+        <div class="card-body">
+            <EditForm Model="Form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Test Name *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.TestName" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Test Date *</label>
+                        <InputDate class="form-control"
+                                   @bind-Value="Form.TestDate" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Result Value *</label>
+                        <InputNumber class="form-control"
+                                     @bind-Value="Form.ResultValue" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Unit *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Unit" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Provider</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Provider" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Reference Minimum</label>
+                        <InputNumber class="form-control"
+                                     @bind-Value="Form.ReferenceMin" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Reference Maximum</label>
+                        <InputNumber class="form-control"
+                                     @bind-Value="Form.ReferenceMax" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Notes</label>
+                        <InputTextArea class="form-control"
+                                       rows="2"
+                                       @bind-Value="Form.Notes" />
+                    </div>
+
+                </div>
+
+                <div class="mt-4">
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            disabled="@Saving">
+                        @(Saving
+                                                ? "Saving..."
+                                                : EditingId == null
+                                                ? "Save Result"
+                                                : "Update Result")
+                    </button>
+
+                    @if (EditingId != null)
+                    {
+                        <button type="button"
+                                class="btn btn-outline-secondary ms-2"
+                                @onclick="ResetForm">
+                            Cancel
+                        </button>
+                    }
+
+                </div>
+
+            </EditForm>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-white">
+
+            <div class="row g-2 align-items-center">
+
+                <div class="col-md-6">
+                    <h5 class="mb-0">My Lab Results</h5>
+                </div>
+
+                <div class="col-md-6">
+                    <input class="form-control"
+                           placeholder="Search test name..."
+                           @bind="SearchTerm"
+                           @bind:event="oninput" />
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="card-body">
+
+            @if (Loading)
+            {
+                <p>Loading results...</p>
+            }
+            else if (!FilteredResults.Any())
+            {
+                <p class="text-muted text-center py-4">
+                    No lab results found.
+                </p>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Test</th>
+                                <th>Date</th>
+                                <th>Result</th>
+                                <th>Reference Range</th>
+                                <th>Status</th>
+                                <th>Provider</th>
+                                <th>Source</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var result in FilteredResults)
+                            {
+                                <tr @key="result.Id">
+
+                                    <td>
+                                        <strong>@result.TestName</strong>
+                                    </td>
+
+                                    <td>
+                                        @result.TestDate.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <td>
+                                        @result.ResultValue @result.Unit
+                                    </td>
+
+                                    <td>
+
+                                        @if (result.ReferenceMin.HasValue ||
+                                                                        result.ReferenceMax.HasValue)
+                                        {
+                                            <span>
+                                                @(result.ReferenceMin?.ToString() ?? "—")
+                                                –
+                                                @(result.ReferenceMax?.ToString() ?? "—")
+                                                @result.Unit
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">
+                                                Not provided
+                                            </span>
+                                        }
+
+                                    </td>
+
+                                    <td>
+
+                                        @if (!result.ReferenceMin.HasValue &&
+                                                                        !result.ReferenceMax.HasValue)
+                                        {
+                                            <span class="badge bg-secondary">
+                                                No range
+                                            </span>
+                                        }
+                                        else if (IsOutsideRange(result))
+                                        {
+                                            <span class="badge bg-warning text-dark">
+                                                Outside range
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success">
+                                                Within range
+                                            </span>
+                                        }
+
+                                    </td>
+
+                                    <td>
+                                        @(result.Provider ?? "—")
+                                    </td>
+
+                                    <td>
+
+                                        @if (result.MedicalDocumentId.HasValue)
+                                        {
+                                            <span class="badge bg-info text-dark">
+                                                Imported
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">
+                                                Manual
+                                            </span>
+                                        }
+
+                                    </td>
+
+                                    <td>
+
+                                        <button class="btn btn-sm btn-outline-primary"
+                                                @onclick="() => Edit(result)">
+                                            Edit
+                                        </button>
+
+                                        <button class="btn btn-sm btn-outline-danger ms-1"
+                                                @onclick="() => DeleteAsync(result.Id)">
+                                            Delete
+                                        </button>
+
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private string? CurrentUserId;
+
+    private List<LabResult> Results = new();
+
+    private LabResultForm Form = new();
+
+    private string SearchTerm = "";
+
+    private string? Message;
+
+    private string MessageClass = "alert-info";
+
+    private int? EditingId;
+
+    private bool Loading = true;
+
+    private bool Saving;
+
+
+    private IEnumerable<LabResult> FilteredResults =>
+        Results
+            .Where(x =>
+                string.IsNullOrWhiteSpace(SearchTerm) ||
+                x.TestName.Contains(
+                    SearchTerm,
+                    StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.TestDate);
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth =
+            await AuthStateProvider.GetAuthenticationStateAsync();
+
+        CurrentUserId =
+            auth.User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+        if (!string.IsNullOrWhiteSpace(CurrentUserId))
+            await LoadResultsAsync();
+
+        Loading = false;
+    }
+
+
+    private async Task LoadResultsAsync()
+    {
+        Results = await Db.LabResults
+            .Where(x => x.UserId == CurrentUserId)
+            .OrderByDescending(x => x.TestDate)
+            .ToListAsync();
+    }
+
+
+    private static bool IsOutsideRange(LabResult x)
+    {
+        if (!x.ReferenceMin.HasValue &&
+            !x.ReferenceMax.HasValue)
+            return false;
+
+        return
+            (x.ReferenceMin.HasValue &&
+             x.ResultValue < x.ReferenceMin.Value)
+            ||
+            (x.ReferenceMax.HasValue &&
+             x.ResultValue > x.ReferenceMax.Value);
+    }
+
+
+    private static bool IsWithinRange(LabResult x)
+    {
+        return
+            (x.ReferenceMin.HasValue ||
+             x.ReferenceMax.HasValue)
+            &&
+            !IsOutsideRange(x);
+    }
+
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentUserId))
+            return;
+
+        if (Form.ReferenceMin.HasValue &&
+            Form.ReferenceMax.HasValue &&
+            Form.ReferenceMin > Form.ReferenceMax)
+        {
+            Message =
+                "Reference minimum cannot exceed reference maximum.";
+
+            MessageClass = "alert-danger";
+
+            return;
+        }
+
+        Saving = true;
+        Message = null;
+
+        try
+        {
+            LabResult result;
+
+            if (EditingId.HasValue)
+            {
+                result = await Db.LabResults
+                    .FirstOrDefaultAsync(x =>
+                        x.Id == EditingId.Value &&
+                        x.UserId == CurrentUserId);
+
+                if (result == null)
+                    return;
+            }
+            else
+            {
+                result = new LabResult
+                {
+                    UserId = CurrentUserId,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                Db.LabResults.Add(result);
+            }
+
+            result.TestName =
+                Form.TestName.Trim();
+
+            result.TestDate =
+                Form.TestDate;
+
+            result.ResultValue =
+                Form.ResultValue;
+
+            result.Unit =
+                Form.Unit.Trim();
+
+            result.ReferenceMin =
+                Form.ReferenceMin;
+
+            result.ReferenceMax =
+                Form.ReferenceMax;
+
+            result.Provider =
+                Form.Provider;
+
+            result.Notes =
+                Form.Notes;
+
+            await Db.SaveChangesAsync();
+
+            await LoadResultsAsync();
+
+            ResetForm();
+
+            Message =
+                "Lab result saved successfully.";
+
+            MessageClass =
+                "alert-success";
+        }
+        catch
+        {
+            Message =
+                "Unable to save the lab result.";
+
+            MessageClass =
+                "alert-danger";
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+
+    private void Edit(LabResult result)
+    {
+        EditingId = result.Id;
+
+        Form = new LabResultForm
+        {
+            TestName = result.TestName,
+            TestDate = result.TestDate,
+            ResultValue = result.ResultValue,
+            Unit = result.Unit,
+            ReferenceMin = result.ReferenceMin,
+            ReferenceMax = result.ReferenceMax,
+            Provider = result.Provider,
+            Notes = result.Notes
+        };
+
+        Message = null;
+    }
+
+
+    private async Task DeleteAsync(int id)
+    {
+        var confirmed =
+            await JS.InvokeAsync<bool>(
+                "confirm",
+                "Delete this lab result?");
+
+        if (!confirmed ||
+            string.IsNullOrWhiteSpace(CurrentUserId))
+            return;
+
+        var result =
+            await Db.LabResults
+                .FirstOrDefaultAsync(x =>
+                    x.Id == id &&
+                    x.UserId == CurrentUserId);
+
+        if (result == null)
+            return;
+
+        Db.LabResults.Remove(result);
+
+        await Db.SaveChangesAsync();
+
+        await LoadResultsAsync();
+
+        if (EditingId == id)
+            ResetForm();
+
+        Message =
+            "Lab result deleted.";
+
+        MessageClass =
+            "alert-success";
+    }
+
+
+    private async Task ClearTableAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentUserId))
+            return;
+
+        var confirmed =
+            await JS.InvokeAsync<bool>(
+                "confirm",
+                "Are you sure you want to clear all lab results? " +
+                "This will permanently remove the current workspace results. " +
+                "Your original uploaded lab report PDFs will NOT be deleted.");
+
+        if (!confirmed)
+            return;
+
+        var userResults =
+            await Db.LabResults
+                .Where(x => x.UserId == CurrentUserId)
+                .ToListAsync();
+
+        Db.LabResults.RemoveRange(userResults);
+
+        await Db.SaveChangesAsync();
+
+        Results.Clear();
+
+        ResetForm();
+
+        Message =
+            "Lab Results workspace cleared. " +
+            "Original PDFs remain untouched.";
+
+        MessageClass =
+            "alert-success";
+    }
+
+
+    private void ResetForm()
+    {
+        EditingId = null;
+
+        Form = new LabResultForm();
+    }
+
+
+    private sealed class LabResultForm
+    {
+        [Required, StringLength(100)]
+        public string TestName { get; set; } = "";
+
+        public DateTime TestDate { get; set; }
+            = DateTime.Today;
+
+        public decimal ResultValue { get; set; }
+
+        [Required, StringLength(30)]
+        public string Unit { get; set; } = "";
+
+        public decimal? ReferenceMin { get; set; }
+
+        public decimal? ReferenceMax { get; set; }
+
+        [StringLength(150)]
+        public string? Provider { get; set; }
+
+        public string? Notes { get; set; }
+    }
+
+}

@@ -1,0 +1,262 @@
+﻿@page "/doctor-case-notes"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@using System.Security.Claims
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Doctor Case Notes</PageTitle>
+
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3>Doctor Case Notes</h3>
+            <p class="text-muted mb-0">
+                Your original consultation notes and visit summaries.
+            </p>
+        </div>
+
+        <span class="badge bg-primary">
+            @FilteredDocuments.Count() Documents
+        </span>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-md-3">
+                    <label class="form-label">Search</label>
+                    <input class="form-control"
+                           placeholder="Search title or doctor..."
+                           @bind="SearchTerm"
+                           @bind:event="oninput" />
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label">Year</label>
+                    <select class="form-select" @bind="SelectedYear">
+                        <option value="">All Years</option>
+                        @foreach (var year in AvailableYears)
+                        {
+                            <option value="@year">@year</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label">Doctor / Provider</label>
+                    <select class="form-select" @bind="SelectedProvider">
+                        <option value="">All Providers</option>
+                        @foreach (var provider in AvailableProviders)
+                        {
+                            <option value="@provider">@provider</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label">Visit Type</label>
+                    <select class="form-select" @bind="SelectedVisitType">
+                        <option value="">All Visit Types</option>
+                        @foreach (var type in AvailableVisitTypes)
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </div>
+
+            </div>
+
+            <div class="mt-3">
+                <button class="btn btn-outline-secondary btn-sm"
+                        @onclick="ResetFilters">
+                    Clear Filters
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-white">
+            <h5 class="mb-0">My Consultation Records</h5>
+        </div>
+
+        <div class="card-body">
+
+            @if (Loading)
+            {
+                <p>Loading case notes...</p>
+            }
+            else if (!FilteredDocuments.Any())
+            {
+                <div class="text-center py-5">
+                    <h6>No case notes found</h6>
+                    <p class="text-muted">
+                        Upload a document using the Doctor Case Note
+                        category in Medical Documents.
+                    </p>
+                    <a href="/medical-documents"
+                       class="btn btn-primary">
+                        Go to Medical Documents
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Visit Date</th>
+                                <th>Document</th>
+                                <th>Doctor / Provider</th>
+                                <th>Visit Type</th>
+                                <th>Visit Cost</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var document in FilteredDocuments)
+                            {
+                                <tr @key="document.Id">
+
+                                    <td>
+                                        @document.DocumentDate.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <td>
+                                        <strong>@document.Title</strong>
+                                    </td>
+
+                                    <td>
+                                        @(string.IsNullOrWhiteSpace(document.Provider)
+                                                                        ? "—"
+                                                                        : document.Provider)
+                                                                                        </td>
+
+                                    <td>
+                                        @(string.IsNullOrWhiteSpace(document.VisitType)
+                                                                        ? "—"
+                                                                        : document.VisitType)
+                                                                                         </td>
+
+                                    <td>
+                                        @(document.VisitCost.HasValue
+                                                                        ? document.VisitCost.Value.ToString("C")
+                                                                        : "—")
+                            </td>
+
+                                    <td>
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           href="/documents/download/@document.Id"
+                                           target="_blank">
+                                            View PDF
+                                        </a>
+                                    </td>
+
+                                </tr>
+                                                }
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+
+    private string CurrentUserId = "";
+
+    private List<MedicalDocument> Documents = new();
+
+    private bool Loading = true;
+
+    private string SearchTerm = "";
+    private string SelectedYear = "";
+    private string SelectedProvider = "";
+    private string SelectedVisitType = "";
+
+    private IEnumerable<int> AvailableYears =>
+        Documents
+            .Select(d => d.DocumentDate.Year)
+            .Distinct()
+            .OrderByDescending(y => y);
+
+    private IEnumerable<string> AvailableProviders =>
+        Documents
+            .Where(d => !string.IsNullOrWhiteSpace(d.Provider))
+            .Select(d => d.Provider!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p);
+
+    private IEnumerable<string> AvailableVisitTypes =>
+        Documents
+            .Where(d => !string.IsNullOrWhiteSpace(d.VisitType))
+            .Select(d => d.VisitType!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t);
+
+    private IEnumerable<MedicalDocument> FilteredDocuments =>
+        Documents
+            .Where(d =>
+                string.IsNullOrWhiteSpace(SearchTerm) ||
+                d.Title.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
+                (d.Provider ?? "").Contains(SearchTerm, StringComparison.OrdinalIgnoreCase))
+            .Where(d =>
+                string.IsNullOrWhiteSpace(SelectedYear) ||
+                d.DocumentDate.Year.ToString() == SelectedYear)
+            .Where(d =>
+                string.IsNullOrWhiteSpace(SelectedProvider) ||
+                d.Provider == SelectedProvider)
+            .Where(d =>
+                string.IsNullOrWhiteSpace(SelectedVisitType) ||
+                d.VisitType == SelectedVisitType)
+            .OrderByDescending(d => d.DocumentDate);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+
+        CurrentUserId =
+            auth.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+
+        if (!string.IsNullOrWhiteSpace(CurrentUserId))
+        {
+            Documents = await Db.MedicalDocuments
+                .AsNoTracking()
+                .Where(d =>
+                    d.UserId == CurrentUserId &&
+                    d.Category == "Doctor Case Note")
+                .OrderByDescending(d => d.DocumentDate)
+                .ToListAsync();
+        }
+
+        Loading = false;
+    }
+
+    private void ResetFilters()
+    {
+        SearchTerm = "";
+        SelectedYear = "";
+        SelectedProvider = "";
+        SelectedVisitType = "";
+    }
+}

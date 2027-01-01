@@ -69,6 +69,7 @@
                             <option>Discharge Summary</option>
                             <option>Consultation Report</option>
                             <option>Vaccination Record</option>
+                            <option>Doctor Case Note</option>
                             <option>Other</option>
                         </InputSelect>
                     </div>
@@ -85,12 +86,37 @@
                                    @bind-Value="Form.DocumentDate" />
                     </div>
 
+                    @if (Form.Category == "Doctor Case Note")
+                    {
+                        <div class="col-md-6">
+                            <label class="form-label">Visit Type</label>
+                            <InputSelect class="form-select" @bind-Value="Form.VisitType">
+                                <option value="">Select visit type</option>
+                                <option>Initial Consultation</option>
+                                <option>Follow-up</option>
+                                <option>Annual Checkup</option>
+                                <option>Specialist Consultation</option>
+                                <option>Emergency Visit</option>
+                                <option>Other</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Visit Cost (USD)</label>
+                            <InputNumber class="form-control"
+                                         @bind-Value="Form.VisitCost"
+                                         step="0.01"
+                                         min="0" />
+                            <div class="form-text">Optional. Enter the amount paid.</div>
+                        </div>
+                    }
+
                     <div class="col-12">
                         <label class="form-label">Description</label>
                         <InputTextArea class="form-control"
                                        rows="3"
                                        @bind-Value="Form.Description" />
-                    </div>
+                    </div>                  
 
                     <div class="col-12">
                         <label class="form-label">Select File *</label>
@@ -163,6 +189,8 @@
                                 <th>Category</th>
                                 <th>Provider</th>
                                 <th>Date</th>
+                                <th>Visit Type</th>
+                                <th>Visit Cost</th>
                                 <th>Size</th>
                                 <th>Actions</th>
                             </tr>
@@ -182,6 +210,12 @@
                                     <td>@(doc.Category ?? "-")</td>
                                     <td>@(doc.Provider ?? "-")</td>
                                     <td>@doc.DocumentDate.ToString("MMM dd, yyyy")</td>
+                                    <td>@(doc.VisitType ?? "-")</td>
+                                    <td>
+                                        @(doc.Category == "Doctor Case Note" && doc.VisitCost.HasValue
+                                                                        ? doc.VisitCost.Value.ToString("C")
+                                                                        : "-")
+                            </td>
                                     <td>@FormatFileSize(doc.FileSizeBytes)</td>
 
                                     <td>
@@ -224,11 +258,12 @@
     private bool Saving;
 
     private IEnumerable<MedicalDocument> FilteredDocuments =>
-        Documents.Where(d =>
-            string.IsNullOrWhiteSpace(SearchTerm) ||
-            d.Title.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
-            (d.Category?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
-            (d.Provider?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false));
+    Documents.Where(d =>
+        string.IsNullOrWhiteSpace(SearchTerm) ||
+        d.Title.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
+        (d.Category?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (d.Provider?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (d.VisitType?.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false));
 
     protected override async Task OnInitializedAsync()
     {
@@ -352,7 +387,9 @@
                 OriginalFileName = Path.GetFileName(SelectedFile.Name),
                 ContentType = SelectedFile.ContentType,
                 FileSizeBytes = SelectedFile.Size,
-                UploadedAt = DateTime.UtcNow
+                UploadedAt = DateTime.UtcNow,
+                VisitType = Form.VisitType,
+                VisitCost = Form.VisitCost,
             };
 
             Db.MedicalDocuments.Add(document);
@@ -360,6 +397,7 @@
 
             await LoadDocumentsAsync();
 
+            
             Form = new UploadFormModel();
             SelectedFile = null;
 
@@ -473,5 +511,10 @@
 
         [StringLength(500)]
         public string? Description { get; set; }
+
+        public string? VisitType { get; set; }
+
+        [Range(0, 1000000)]
+        public decimal? VisitCost { get; set; }
     }
 }
