@@ -1,0 +1,95 @@
+﻿@page
+@model HealthRecordsManagementSystem.Pages.Account.LoginModel
+
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Login - Health Records</title>
+    <link rel="stylesheet"
+          href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        body {
+            background: #f3f6fb;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            padding: 35px;
+            border-radius: 14px;
+            background: white;
+            box-shadow: 0 5px 25px rgba(0,0,0,.08);
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <h3 class="text-center mb-2">Health Records</h3>
+        <p class="text-center text-muted mb-4">
+            Sign in to your account
+        </p>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">
+                @Model.ErrorMessage
+            </div>
+        }
+
+        <form method="post">
+            @Html.AntiForgeryToken()
+
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div class="mb-3">
+                <label asp-for="Input.Email" class="form-label">
+                    Email address
+                </label>
+                <input asp-for="Input.Email"
+                       class="form-control"
+                       autocomplete="username"
+                       required />
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.Password" class="form-label">
+                    Password
+                </label>
+                <input asp-for="Input.Password"
+                       type="password"
+                       class="form-control"
+                       autocomplete="current-password"
+                       required />
+            </div>
+
+            <div class="form-check mb-3">
+                <input asp-for="Input.RememberMe"
+                       class="form-check-input" />
+                <label asp-for="Input.RememberMe"
+                       class="form-check-label">
+                    Remember me
+                </label>
+            </div>
+
+            <button type="submit"
+                    class="btn btn-primary w-100">
+                Sign In
+            </button>
+        </form>
+
+        <p class="text-center text-muted mt-4 small">
+            Access is provided by your administrator.
+            Public registration is disabled.
+        </p>
+    </div>
+</body>
+</html>

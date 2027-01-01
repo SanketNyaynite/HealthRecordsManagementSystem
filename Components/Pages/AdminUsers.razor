@@ -1,0 +1,231 @@
+﻿@page "/admin/users"
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Admin")]
+
+@inject UserManager<IdentityUser> UserManager
+
+<PageTitle>User Management</PageTitle>
+
+<div class="container-fluid py-4">
+
+    <h2>User Management</h2>
+    <p class="text-muted">
+        Create and manage application accounts.
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="alert @MessageClass">
+            @Message
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">
+            <strong>Create New Account</strong>
+        </div>
+
+        <div class="card-body">
+            <EditForm Model="NewUser"
+                      OnValidSubmit="CreateUserAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Email</label>
+                        <InputText class="form-control"
+                                   @bind-Value="NewUser.Email" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Temporary Password</label>
+                        <InputText type="password"
+                                   class="form-control"
+                                   @bind-Value="NewUser.Password" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Role</label>
+                        <InputSelect class="form-select"
+                                     @bind-Value="NewUser.Role">
+                            <option value="User">User</option>
+                            <option value="Admin">Admin</option>
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-12">
+                        <button type="submit"
+                                class="btn btn-primary"
+                                disabled="@IsBusy">
+                            @(IsBusy ? "Creating..." : "Create Account")
+                        </button>
+                    </div>
+
+                </div>
+            </EditForm>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <strong>Existing Accounts</strong>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Account ID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Users)
+                    {
+                        <tr>
+                            <td>@user.Email</td>
+                            <td>@user.Role</td>
+                            <td>
+                                <small>@user.Id</small>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    private UserInput NewUser = new();
+    private List<UserRow> Users = new();
+
+    private bool IsBusy;
+    private string? Message;
+    private string MessageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        Users.Clear();
+
+        var users = UserManager.Users
+            .OrderBy(u => u.Email)
+            .ToList();
+
+        foreach (var user in users)
+        {
+            var roles = await UserManager.GetRolesAsync(user);
+
+            Users.Add(new UserRow
+            {
+                Id = user.Id,
+                Email = user.Email ?? "",
+                Role = string.Join(", ", roles)
+            });
+        }
+    }
+
+    private async Task CreateUserAsync()
+    {
+        IsBusy = true;
+        Message = null;
+
+        try
+        {
+            var email = NewUser.Email.Trim();
+
+            if (NewUser.Role != "User" &&
+                NewUser.Role != "Admin")
+            {
+                Message = "Invalid role selected.";
+                MessageClass = "alert-danger";
+                return;
+            }
+
+            var existing = await UserManager.FindByEmailAsync(email);
+
+            if (existing != null)
+            {
+                Message = "An account with this email already exists.";
+                MessageClass = "alert-danger";
+                return;
+            }
+
+            var user = new IdentityUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = false
+            };
+
+            var result = await UserManager.CreateAsync(
+                user, NewUser.Password);
+
+            if (!result.Succeeded)
+            {
+                Message = string.Join(
+                    " ",
+                    result.Errors.Select(e => e.Description));
+
+                MessageClass = "alert-danger";
+                return;
+            }
+
+            var roleResult = await UserManager.AddToRoleAsync(
+                user, NewUser.Role);
+
+            if (!roleResult.Succeeded)
+            {
+                await UserManager.DeleteAsync(user);
+
+                Message = "Account creation failed while assigning the role.";
+                MessageClass = "alert-danger";
+                return;
+            }
+
+            Message = $"Account created successfully for {email}.";
+            MessageClass = "alert-success";
+
+            NewUser = new UserInput();
+
+            await LoadUsersAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private sealed class UserInput
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = "";
+
+        [Required]
+        [MinLength(12)]
+        public string Password { get; set; } = "";
+
+        public string Role { get; set; } = "User";
+    }
+
+    private sealed class UserRow
+    {
+        public string Id { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Role { get; set; } = "";
+    }
+}
