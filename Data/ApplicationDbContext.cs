@@ -28,7 +28,7 @@ public class ApplicationDbContext : IdentityDbContext
 
     public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
 
-    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<Appointment> Appointments { get; set; }
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 

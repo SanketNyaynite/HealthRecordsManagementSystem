@@ -1,5 +1,477 @@
-﻿<h3>Appointments</h3>
+﻿@page "/appointments"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize]
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+<PageTitle>Appointments</PageTitle>
+
+<h3 class="mb-4">Appointments</h3>
+
+@if (IsLoading)
+{
+    <p>Loading appointments...</p>
+}
+else if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div class="alert alert-danger">@ErrorMessage</div>
+}
+
+@if (!IsLoading)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Total Appointments</h6>
+                    <h3>@AppointmentList.Count</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Upcoming</h6>
+                    <h3>@UpcomingCount</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Completed</h6>
+                    <h3>@CompletedCount</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">
+                @(EditingId.HasValue ? "Edit Appointment" : "Schedule Appointment")
+            </h5>
+        </div>
+
+        <div class="card-body">
+            <EditForm Model="Form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Appointment Title *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Title" />
+                        <ValidationMessage For="@(() => Form.Title)" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Doctor / Provider</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Provider" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Appointment Date *</label>
+                        <InputDate class="form-control"
+                                   @bind-Value="Form.AppointmentDate" />
+                        <ValidationMessage For="@(() => Form.AppointmentDate)" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Reminder Date (Optional)</label>
+                        <InputDate class="form-control"
+                                   @bind-Value="Form.ReminderDate" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Location</label>
+                        <InputText class="form-control"
+                                   @bind-Value="Form.Location" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Status</label>
+                        <InputSelect class="form-select"
+                                     @bind-Value="Form.Status">
+                            <option value="Scheduled">Scheduled</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                            <option value="Rescheduled">Rescheduled</option>
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Notes</label>
+                        <InputTextArea class="form-control"
+                                       @bind-Value="Form.Notes" />
+                    </div>
+
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">
+                            @(EditingId.HasValue ? "Update Appointment" : "Save Appointment")
+                        </button>
+
+                        @if (EditingId.HasValue)
+                        {
+                            <button type="button"
+                                    class="btn btn-secondary ms-2"
+                                    @onclick="CancelEdit">
+                                Cancel
+                            </button>
+                        }
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success">@SuccessMessage</div>
+    }
+
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <h5 class="mb-0">Appointment History</h5>
+        </div>
+
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-7">
+                    <input class="form-control"
+                           placeholder="Search title, provider, or location..."
+                           @bind="SearchTerm"
+                           @bind:event="oninput" />
+                </div>
+
+                <div class="col-md-5">
+                    <select class="form-select" @bind="StatusFilter">
+                        <option value="All">All Statuses</option>
+                        <option value="Scheduled">Scheduled</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
+                        <option value="Rescheduled">Rescheduled</option>
+                    </select>
+                </div>
+            </div>
+
+            @if (FilteredAppointments.Count == 0)
+            {
+                <p class="text-muted mb-0">No appointments found.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Appointment</th>
+                                <th>Provider</th>
+                                <th>Location</th>
+                                <th>Reminder</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in FilteredAppointments)
+                            {
+                                <tr @key="item.Id">
+                                    <td>@item.AppointmentDate.ToString("MMM dd, yyyy")</td>
+                                    <td>
+                                        <strong>@item.Title</strong>
+                                        @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                        {
+                                            <div class="small text-muted">@item.Notes</div>
+                                        }
+                                    </td>
+                                    <td>@item.Provider</td>
+                                    <td>@item.Location</td>
+                                    <td>
+                                        @(item.ReminderDate?.ToString("MMM dd, yyyy") ?? "—")
+                                    </td>
+                                    <td>
+                                        @if (item.Status == "Completed")
+                                        {
+                                            <span class="badge bg-success">Completed</span>
+                                        }
+                                        else if (item.Status == "Cancelled")
+                                        {
+                                            <span class="badge bg-danger">Cancelled</span>
+                                        }
+                                        else if (item.Status == "Rescheduled")
+                                        {
+                                            <span class="badge bg-warning text-dark">Rescheduled</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-primary">Scheduled</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary me-1"
+                                                @onclick="() => StartEdit(item)">
+                                            Edit
+                                        </button>
+
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteAsync(item.Id)">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <div class="text-muted small mt-2">
+                Showing @FilteredAppointments.Count of @AppointmentList.Count appointments.
+            </div>
+        </div>
+    </div>
+}
 
 @code {
+    private string CurrentUserId = string.Empty;
 
+    private bool IsLoading = true;
+    private int? EditingId;
+
+    private string SearchTerm = string.Empty;
+    private string StatusFilter = "All";
+
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+
+    
+    private List<Appointment> AppointmentList = new();
+
+    private AppointmentFormModel Form = new();
+
+    private List<Appointment> FilteredAppointments =>
+        AppointmentList
+            .Where(a =>
+                StatusFilter == "All" ||
+                a.Status == StatusFilter)
+            .Where(a =>
+                string.IsNullOrWhiteSpace(SearchTerm) ||
+                (a.Title ?? "").Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
+                (a.Provider ?? "").Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) ||
+                (a.Location ?? "").Contains(SearchTerm, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(a => a.AppointmentDate)
+            .ToList();
+
+    private int UpcomingCount =>
+        AppointmentList.Count(a =>
+            a.AppointmentDate.Date >= DateTime.Today &&
+            a.Status == "Scheduled");
+
+    private int CompletedCount =>
+        AppointmentList.Count(a => a.Status == "Completed");
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState =
+                await AuthStateProvider.GetAuthenticationStateAsync();
+
+            CurrentUserId = authState.User.FindFirstValue(
+                ClaimTypes.NameIdentifier) ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
+            {
+                ErrorMessage = "Unable to identify the signed-in user.";
+                return;
+            }
+
+            await LoadAppointmentsAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to load appointments: " + ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task LoadAppointmentsAsync()
+    {
+        AppointmentList = await Db.Appointments
+            .AsNoTracking()
+            .Where(a => a.UserId == CurrentUserId)
+            .OrderBy(a => a.AppointmentDate)
+            .ToListAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            Appointment? appointment = null;
+
+            if (EditingId.HasValue)
+            {
+                appointment = await Db.Appointments.FirstOrDefaultAsync(a =>
+                    a.Id == EditingId.Value &&
+                    a.UserId == CurrentUserId);
+
+                if (appointment == null)
+                {
+                    ErrorMessage = "Appointment not found.";
+                    return;
+                }
+            }
+            else
+            {
+                appointment = new Appointment
+                {
+                    UserId = CurrentUserId,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                Db.Appointments.Add(appointment);
+            }
+
+            appointment.Title = Form.Title.Trim();
+            appointment.Provider = Form.Provider?.Trim();
+            appointment.AppointmentDate = DateTime.SpecifyKind(
+                Form.AppointmentDate.Date,
+                DateTimeKind.Utc);
+            appointment.ReminderDate = Form.ReminderDate.HasValue
+                ? DateTime.SpecifyKind(
+                    Form.ReminderDate.Value.Date,
+                    DateTimeKind.Utc)
+                : null;
+            appointment.Location = Form.Location?.Trim();
+            appointment.Notes = Form.Notes?.Trim();
+            appointment.Status = Form.Status;
+
+            await Db.SaveChangesAsync();
+
+            EditingId = null;
+            Form = new AppointmentFormModel();
+
+            await LoadAppointmentsAsync();
+
+            SuccessMessage = "Appointment saved successfully.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to save appointment: " + ex.Message;
+        }
+    }
+
+    private void StartEdit(Appointment appointment)
+    {
+        EditingId = appointment.Id;
+
+        Form = new AppointmentFormModel
+        {
+            Title = appointment.Title,
+            Provider = appointment.Provider,
+            AppointmentDate = appointment.AppointmentDate.Date,
+            ReminderDate = appointment.ReminderDate?.Date,
+            Location = appointment.Location,
+            Notes = appointment.Notes,
+            Status = appointment.Status
+        };
+
+        ErrorMessage = null;
+        SuccessMessage = null;
+    }
+
+    private void CancelEdit()
+    {
+        EditingId = null;
+        Form = new AppointmentFormModel();
+
+        ErrorMessage = null;
+        SuccessMessage = null;
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            "Are you sure you want to delete this appointment?");
+
+        if (!confirmed)
+            return;
+
+        try
+        {
+            var appointment = await Db.Appointments.FirstOrDefaultAsync(a =>
+                a.Id == id &&
+                a.UserId == CurrentUserId);
+
+            if (appointment == null)
+            {
+                ErrorMessage = "Appointment not found.";
+                return;
+            }
+
+            Db.Appointments.Remove(appointment);
+            await Db.SaveChangesAsync();
+
+            if (EditingId == id)
+                CancelEdit();
+
+            await LoadAppointmentsAsync();
+
+            ErrorMessage = null;
+            SuccessMessage = "Appointment deleted successfully.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to delete appointment: " + ex.Message;
+        }
+    }
+
+    private class AppointmentFormModel
+    {
+        [Required(ErrorMessage = "Appointment title is required.")]
+        [StringLength(150)]
+        public string Title { get; set; } = string.Empty;
+
+        [StringLength(150)]
+        public string? Provider { get; set; }
+
+        [Required]
+        public DateTime AppointmentDate { get; set; } = DateTime.Today;
+
+        public DateTime? ReminderDate { get; set; }
+
+        [StringLength(200)]
+        public string? Location { get; set; }
+
+        public string? Notes { get; set; }
+
+        [Required]
+        public string Status { get; set; } = "Scheduled";
+    }
 }
