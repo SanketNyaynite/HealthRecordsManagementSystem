@@ -63,6 +63,10 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+await IdentitySeeder.SeedAsync(
+    app.Services,
+    builder.Configuration);
+
 // HTTP request pipeline
 if (!app.Environment.IsDevelopment())
 {
