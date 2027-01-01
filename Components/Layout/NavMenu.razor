@@ -2,71 +2,93 @@
 
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">Medicool</a>
+        <a class="navbar-brand" href="/">
+            <span class="bi bi-heart-pulse-fill me-2"></span>
+            Medicool
+        </a>
     </div>
 </div>
 
 <input type="checkbox" title="Navigation menu" class="navbar-toggler" />
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
+<div class="nav-scrollable"
+     onclick="document.querySelector('.navbar-toggler').click()">
+
+    <nav class="nav flex-column medicool-nav">
 
         <AuthorizeView>
             <Authorized>
 
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/">
-                        <span class="bi bi-house me-2"></span>
-                        Dashboard
+                <div class="nav-section-title">OVERVIEW</div>
+
+                <div class="nav-item">
+                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                        <span class="bi bi-grid-1x2-fill nav-icon"></span>
+                        <span>Dashboard</span>
                     </NavLink>
                 </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-section-title">MY HEALTH</div>
+
+                <div class="nav-item">
                     <NavLink class="nav-link" href="health-profile">
-                        <span class="bi bi-person-vcard me-2"></span>
-                        Health Profile
-                    </NavLink>                                    
+                        <span class="bi bi-person-vcard nav-icon"></span>
+                        <span>Health Profile</span>
+                    </NavLink>
                 </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="weight-tracking">
-                        <span class="bi bi-folder2-open me-2"></span>
-                        Weight Tracking & BMI
+                        <span class="bi bi-activity nav-icon"></span>
+                        <span>Weight Tracking & BMI</span>
                     </NavLink>
-                </div>                
+                </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-section-title">MEDICAL RECORDS</div>
+
+                <div class="nav-item">
                     <NavLink class="nav-link" href="medical-documents">
-                        <span class="bi bi-folder2-open me-2"></span>
-                        Medical Documents
+                        <span class="bi bi-folder2-open nav-icon"></span>
+                        <span>Medical Documents</span>
                     </NavLink>
                 </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="doctor-case-notes">
-                        <span class="bi bi-folder2-open me-2"></span>
-                        Doctor Case Notes
+                        <span class="bi bi-journal-medical nav-icon"></span>
+                        <span>Doctor Case Notes</span>
                     </NavLink>
                 </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="lab-reports">
-                        <span class="bi bi-file-earmark-medical me-2"></span>
-                        Lab Reports
+                        <span class="bi bi-file-earmark-medical nav-icon"></span>
+                        <span>Lab Reports</span>
                     </NavLink>
                 </div>
 
-                <div class="nav-item px-3">
+                <div class="nav-item">
                     <NavLink class="nav-link" href="lab-results">
-                        <span class="bi bi-clipboard2-pulse me-2"></span>
-                        Lab Results
+                        <span class="bi bi-clipboard2-pulse nav-icon"></span>
+                        <span>Lab Results</span>
                     </NavLink>
                 </div>
-                
-                <div class="nav-item px-3">
+
+                <div class="nav-section-title">SCHEDULING</div>
+
+                <div class="nav-item">
                     <NavLink class="nav-link" href="appointments">
-                        <span class="bi bi-clipboard2-pulse me-2"></span>
-                        Appointments
+                        <span class="bi bi-calendar2-check nav-icon"></span>
+                        <span>Appointments</span>
+                    </NavLink>
+                </div>
+
+                <div class="nav-section-title">RESOURCES</div>
+
+                <div class="nav-item">
+                    <NavLink class="nav-link" href="health-resources">
+                        <span class="bi bi-book-half nav-icon"></span>
+                        <span>Health & Wellness</span>
                     </NavLink>
                 </div>
 
@@ -75,12 +97,16 @@
 
         <AuthorizeView Roles="Admin">
             <Authorized>
-                <div class="nav-item px-3">
+
+                <div class="nav-section-title">ADMINISTRATION</div>
+
+                <div class="nav-item">
                     <NavLink class="nav-link" href="admin/users">
-                        <span class="bi bi-people me-2"></span>
-                        Manage Users
+                        <span class="bi bi-people-fill nav-icon"></span>
+                        <span>Manage Users</span>
                     </NavLink>
                 </div>
+
             </Authorized>
         </AuthorizeView>
 

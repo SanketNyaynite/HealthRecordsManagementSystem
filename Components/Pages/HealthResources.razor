@@ -1,0 +1,199 @@
+﻿@page "/health-resources"
+
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize]
+
+<PageTitle>Health & Wellness Resources</PageTitle>
+
+<div class="container-fluid py-3">
+
+    <div class="mb-4">
+        <h3>Health & Wellness Resources</h3>
+        <p class="text-muted">
+            Explore trusted health information, nutrition guidance,
+            fitness tips, and healthy lifestyle resources.
+        </p>
+    </div>
+
+    <div class="alert alert-info">
+        <strong>Health information matters.</strong>
+        These resources provide general educational information.
+        Always consult a qualified healthcare professional for
+        personal medical advice.
+    </div>
+
+    <div class="row g-4">
+
+        <!-- Healthy Living -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">❤️</span>
+                    </div>
+
+                    <h5>Healthy Living</h5>
+
+                    <p class="text-muted">
+                        Learn about disease prevention, everyday
+                        wellness, healthy lifestyle choices, and
+                        general health education.
+                    </p>
+
+                    <a href="https://medlineplus.gov/healthyliving.html"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore MedlinePlus
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Nutrition -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">🥗</span>
+                    </div>
+
+                    <h5>Nutrition & Healthy Eating</h5>
+
+                    <p class="text-muted">
+                        Explore nutrition science, balanced meals,
+                        healthy food choices, and practical
+                        eating guidance.
+                    </p>
+
+                    <a href="https://nutritionsource.hsph.harvard.edu/"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore Nutrition Source
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fitness -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">🏃</span>
+                    </div>
+
+                    <h5>Fitness & Physical Activity</h5>
+
+                    <p class="text-muted">
+                        Find information about physical activity,
+                        exercise recommendations, and maintaining
+                        an active lifestyle.
+                    </p>
+
+                    <a href="https://www.cdc.gov/physical-activity/"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore CDC Resources
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sleep -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">🌙</span>
+                    </div>
+
+                    <h5>Sleep & Wellness</h5>
+
+                    <p class="text-muted">
+                        Learn about healthy sleep routines, sleep
+                        quality, and the relationship between
+                        sleep and overall health.
+                    </p>
+
+                    <a href="https://www.cdc.gov/sleep/"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore CDC Sleep Resources
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mental Wellness -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">🧠</span>
+                    </div>
+
+                    <h5>Mental Wellness</h5>
+
+                    <p class="text-muted">
+                        Discover educational information about
+                        emotional well-being, stress management,
+                        and mental health.
+                    </p>
+
+                    <a href="https://www.nimh.nih.gov/health"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore NIMH Resources
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- General Health Articles -->
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <span class="fs-2">📚</span>
+                    </div>
+
+                    <h5>Health Articles & Research</h5>
+
+                    <p class="text-muted">
+                        Read health articles written and reviewed
+                        by medical professionals, covering a wide
+                        range of health topics.
+                    </p>
+
+                    <a href="https://www.health.harvard.edu/"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn btn-outline-primary btn-sm">
+                        Explore Harvard Health
+                    </a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h6>Important Disclaimer</h6>
+            <p class="text-muted mb-0 small">
+                Health & Wellness Resources is an educational
+                resource directory. External websites are not
+                operated or maintained by this application.
+                Information should not replace professional
+                medical diagnosis, treatment, or advice.
+            </p>
+        </div>
+    </div>
+
+</div>
