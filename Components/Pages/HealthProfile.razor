@@ -1,0 +1,151 @@
+﻿@page "/health-profile"
+
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using HealthProfileModel = HealthRecordsManagementSystem.Models.HealthProfile
+
+@attribute [Authorize]
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Health Profile</PageTitle>
+
+<div class="container py-4">
+    <h2>My Health Profile</h2>
+    <p class="text-muted">Manage your personal health information.</p>
+
+    @if (Loading)
+    {
+        <p>Loading profile...</p>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="alert @MessageClass">@Message</div>
+        }
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <EditForm Model="Profile" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Date of Birth</label>
+                            <InputDate class="form-control"
+                                       @bind-Value="Profile.DateOfBirth" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Sex at Birth</label>
+                            <InputSelect class="form-select"
+                                         @bind-Value="Profile.SexAtBirth">
+                                <option value="">Select</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                                <option value="Prefer not to say">Prefer not to say</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Height (cm)</label>
+                            <InputNumber class="form-control"
+                                         @bind-Value="Profile.HeightCm" />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary mt-4"
+                            disabled="@Saving">
+                        @(Saving ? "Saving..." : "Save Profile")
+                    </button>
+                </EditForm>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    //private HealthProfile Profile = new();
+    private HealthProfileModel Profile = new();
+    private string? CurrentUserId;
+    private bool Loading = true;
+    private bool Saving;
+    private string? Message;
+    private string MessageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        CurrentUserId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(CurrentUserId))
+        {
+            Loading = false;
+            return;
+        }
+
+        var existing = await Db.HealthProfiles
+            .FirstOrDefaultAsync(x => x.UserId == CurrentUserId);
+
+        if (existing != null)
+            Profile = existing;
+
+        Loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrEmpty(CurrentUserId))
+            return;
+
+        Saving = true;
+        Message = null;
+
+        try
+        {
+            var existing = await Db.HealthProfiles
+                .FirstOrDefaultAsync(x => x.UserId == CurrentUserId);
+
+            if (existing == null)
+            {
+                Profile.UserId = CurrentUserId;
+                Profile.CreatedAt = DateTime.UtcNow;
+                Profile.UpdatedAt = DateTime.UtcNow;
+
+                Db.HealthProfiles.Add(Profile);
+            }
+            else
+            {
+                existing.DateOfBirth = Profile.DateOfBirth;
+                existing.SexAtBirth = Profile.SexAtBirth;
+                existing.HeightCm = Profile.HeightCm;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+
+            await Db.SaveChangesAsync();
+
+            Message = "Health profile saved successfully.";
+            MessageClass = "alert-success";
+        }
+        catch
+        {
+            Message = "Unable to save the profile. Please try again.";
+            MessageClass = "alert-danger";
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+}
