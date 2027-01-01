@@ -1,0 +1,422 @@
+﻿@page "/weight-tracking"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize]
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+<PageTitle>Weight Tracking</PageTitle>
+
+<h3 class="mb-4">Weight Tracking & BMI</h3>
+
+@if (IsLoading)
+{
+    <p>Loading weight records...</p>
+}
+else if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div class="alert alert-danger">@ErrorMessage</div>
+}
+else if (ProfileHeightCm == null || ProfileHeightCm <= 0)
+{
+    <div class="alert alert-warning">
+        Your height is missing from your Health Profile.
+        Please add your height there before recording your weight.
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Latest Weight</h6>
+                    <h3>@LatestWeightDisplay</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Latest BMI</h6>
+                    <h3>@LatestBmiDisplay</h3>
+                    <span class="text-muted">@LatestBmiCategory</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Total Entries</h6>
+                    <h3>@Records.Count</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">@(EditingId.HasValue ? "Edit Weight Entry" : "Add Weight Entry")</h5>
+        </div>
+
+        <div class="card-body">
+            <EditForm Model="Form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Recorded Date</label>
+                        <InputDate class="form-control"
+                                   @bind-Value="Form.RecordedAt" />
+                        <ValidationMessage For="@(() => Form.RecordedAt)" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Weight (kg)</label>
+                        <InputNumber class="form-control"
+                                     @bind-Value="Form.WeightKg"
+                                     step="0.1" />
+                        <ValidationMessage For="@(() => Form.WeightKg)" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Height</label>
+                        <input class="form-control"
+                               value="@ProfileHeightCm.Value.ToString("0.0") cm"
+                               disabled />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Notes (Optional)</label>
+                        <InputTextArea class="form-control"
+                                       @bind-Value="Form.Notes" />
+                    </div>
+
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">
+                            @(EditingId.HasValue ? "Update Entry" : "Save Weight")
+                        </button>
+
+                        @if (EditingId.HasValue)
+                        {
+                            <button type="button"
+                                    class="btn btn-secondary ms-2"
+                                    @onclick="CancelEdit">
+                                Cancel
+                            </button>
+                        }
+                    </div>
+                </div>
+            </EditForm>
+
+            @if (!string.IsNullOrEmpty(SuccessMessage))
+            {
+                <div class="alert alert-success mt-3 mb-0">
+                    @SuccessMessage
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <h5 class="mb-0">Weight History</h5>
+        </div>
+
+        <div class="card-body">
+            @if (Records.Count == 0)
+            {
+                <p class="text-muted mb-0">
+                    No weight records yet. Add your first entry above.
+                </p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Weight (kg)</th>
+                                <th>BMI</th>
+                                <th>BMI Category</th>
+                                <th>Notes</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var record in Records)
+                            {
+                                <tr @key="record.Id">
+                                    <td>@record.RecordedAt.ToString("MMM dd, yyyy")</td>
+                                    <td>@record.WeightKg.ToString("0.0")</td>
+                                    <td>@record.BMI.ToString("0.00")</td>
+                                    <td>@GetBmiCategory(record.BMI, record.RecordedAt)</td>
+                                    <td>@record.Notes</td>
+                                    <td>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary me-1"
+                                                @onclick="() => StartEdit(record)">
+                                            Edit
+                                        </button>
+
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteAsync(record.Id)">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private string CurrentUserId = string.Empty;
+
+    private bool IsLoading = true;
+    private int? EditingId;
+
+    private decimal? ProfileHeightCm;
+    private DateTime? DateOfBirth;
+
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+
+    private List<WeightRecord> Records = new();
+
+    private WeightFormModel Form = new();
+
+    private string LatestWeightDisplay =>
+        Records.Count > 0
+            ? $"{Records[0].WeightKg:0.0} kg"
+            : "Not available";
+
+    private string LatestBmiDisplay =>
+        Records.Count > 0
+            ? Records[0].BMI.ToString("0.00")
+            : "Not available";
+
+    private string LatestBmiCategory =>
+        Records.Count > 0
+            ? GetBmiCategory(Records[0].BMI, Records[0].RecordedAt)
+            : "No records";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+
+            CurrentUserId = authState.User.FindFirstValue(
+                ClaimTypes.NameIdentifier) ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
+            {
+                ErrorMessage = "Unable to identify the signed-in user.";
+                return;
+            }
+
+            var profile = await Db.HealthProfiles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.UserId == CurrentUserId);
+
+            if (profile == null || profile.HeightCm == null)
+            {
+                ProfileHeightCm = null;
+                return;
+            }
+
+            ProfileHeightCm = profile.HeightCm;
+            DateOfBirth = profile.DateOfBirth;
+
+            await LoadRecordsAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to load weight tracking data: " + ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task LoadRecordsAsync()
+    {
+        Records = await Db.WeightRecords
+            .AsNoTracking()
+            .Where(r => r.UserId == CurrentUserId)
+            .OrderByDescending(r => r.RecordedAt)
+            .ToListAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        SuccessMessage = null;
+        ErrorMessage = null;
+
+        try
+        {
+            WeightRecord? record = null;
+
+            if (EditingId.HasValue)
+            {
+                record = await Db.WeightRecords.FirstOrDefaultAsync(r =>
+                    r.Id == EditingId.Value &&
+                    r.UserId == CurrentUserId);
+
+                if (record == null)
+                {
+                    ErrorMessage = "Weight record was not found.";
+                    return;
+                }
+            }
+            else
+            {
+                record = new WeightRecord
+                {
+                    UserId = CurrentUserId,
+                    HeightCm = ProfileHeightCm!.Value
+                };
+
+                Db.WeightRecords.Add(record);
+            }
+
+            record.RecordedAt = DateTime.SpecifyKind(
+                Form.RecordedAt.Date,
+                DateTimeKind.Utc);
+
+            record.WeightKg = Form.WeightKg;
+            record.Notes = Form.Notes;
+
+            await Db.SaveChangesAsync();
+
+            EditingId = null;
+            Form = new WeightFormModel();
+
+            await LoadRecordsAsync();
+
+            SuccessMessage = "Weight record saved successfully.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to save weight record: " + ex.Message;
+        }
+    }
+
+    private void StartEdit(WeightRecord record)
+    {
+        EditingId = record.Id;
+
+        Form = new WeightFormModel
+        {
+            RecordedAt = record.RecordedAt.Date,
+            WeightKg = record.WeightKg,
+            Notes = record.Notes
+        };
+
+        SuccessMessage = null;
+        ErrorMessage = null;
+    }
+
+    private void CancelEdit()
+    {
+        EditingId = null;
+        Form = new WeightFormModel();
+        SuccessMessage = null;
+        ErrorMessage = null;
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            "Are you sure you want to delete this weight record?");
+
+        if (!confirmed)
+            return;
+
+        try
+        {
+            var record = await Db.WeightRecords.FirstOrDefaultAsync(r =>
+                r.Id == id &&
+                r.UserId == CurrentUserId);
+
+            if (record == null)
+            {
+                ErrorMessage = "Weight record was not found.";
+                return;
+            }
+
+            Db.WeightRecords.Remove(record);
+            await Db.SaveChangesAsync();
+
+            if (EditingId == id)
+                CancelEdit();
+
+            await LoadRecordsAsync();
+
+            SuccessMessage = "Weight record deleted successfully.";
+            ErrorMessage = null;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unable to delete weight record: " + ex.Message;
+        }
+    }
+
+    private string GetBmiCategory(decimal bmi, DateTime recordedAt)
+    {
+        if (DateOfBirth == null)
+            return "Age unavailable";
+
+        var age = recordedAt.Year - DateOfBirth.Value.Year;
+
+        if (recordedAt.Date < DateOfBirth.Value.AddYears(age))
+            age--;
+
+        if (age < 20)
+            return "Use age-specific BMI percentile";
+
+        if (bmi < 18.5m)
+            return "Underweight";
+
+        if (bmi < 25m)
+            return "Normal weight";
+
+        if (bmi < 30m)
+            return "Overweight";
+
+        return "Obesity";
+    }
+
+    private class WeightFormModel
+    {
+        [Required]
+        public DateTime RecordedAt { get; set; } = DateTime.Today;
+
+        [Range(typeof(decimal), "1", "500",
+            ErrorMessage = "Weight must be between 1 and 500 kg.")]
+        public decimal WeightKg { get; set; }
+
+        public string? Notes { get; set; }
+    }
+}

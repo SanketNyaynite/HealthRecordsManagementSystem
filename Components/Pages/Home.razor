@@ -1,33 +1,210 @@
 ﻿@page "/"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
+@using System.Security.Claims
+@using HealthRecordsManagementSystem.Data
+@using HealthRecordsManagementSystem.Models
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+
 <PageTitle>Dashboard</PageTitle>
 
 <div class="container-fluid py-4">
+
     <h2>Welcome to Medicool</h2>
-    <p class="text-muted">
-        Your personal health records dashboard.
-    </p>
+    <p class="text-muted">Your personal health records dashboard.</p>
 
-    <div class="row g-4 mt-2">
-        <div class="col-md-4">
-            <div class="card shadow-sm p-3">
-                <h5>Health Profile</h5>
-                <p class="text-muted">Manage your personal health information.</p>
+    @if (Loading)
+    {
+        <p>Loading dashboard...</p>
+    }
+    else
+    {
+        <div class="row g-3 mt-2">
+
+            <div class="col-md-4">
+                <div class="card shadow-sm p-3 h-100">
+                    <h6 class="text-muted">Medical Documents</h6>
+                    <h2>@DocumentCount</h2>
+                    <a href="/medical-documents">View Documents →</a>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm p-3 h-100">
+                    <h6 class="text-muted">Lab Results</h6>
+                    <h2>@LabResultCount</h2>
+                    <a href="/lab-results">View Lab Results →</a>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm p-3 h-100">
+                    <h6 class="text-muted">Doctor Case Notes</h6>
+                    <h2>@CaseNoteCount</h2>
+                    <a href="/doctor-case-notes">View Case Notes →</a>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="row g-4 mt-3">
+
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">Recently Uploaded Documents</h5>
+                    </div>
+
+                    <div class="card-body">
+                        @if (!RecentDocuments.Any())
+                        {
+                            <p class="text-muted">No documents uploaded yet.</p>
+                        }
+                        else
+                        {
+                            <div class="list-group list-group-flush">
+                                @foreach (var doc in RecentDocuments)
+                                {
+                                    <div class="list-group-item px-0">
+                                        <strong>@doc.Title</strong>
+                                        <div class="small text-muted">
+                                            @doc.Category ·
+                                            @doc.DocumentDate.ToString("MMM dd, yyyy")
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <a href="/medical-documents"
+                           class="btn btn-sm btn-outline-primary mt-3">
+                            All Documents
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">Recent Lab Results</h5>
+                    </div>
+
+                    <div class="card-body">
+                        @if (!RecentLabResults.Any())
+                        {
+                            <p class="text-muted">No lab results available.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th>Test</th>
+                                            <th>Date</th>
+                                            <th>Result</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var result in RecentLabResults)
+                                        {
+                                            <tr>
+                                                <td>@result.TestName</td>
+                                                <td>@result.TestDate.ToString("MMM dd, yyyy")</td>
+                                                <td>@result.ResultValue @result.Unit</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        <a href="/lab-results"
+                           class="btn btn-sm btn-outline-primary mt-3">
+                            All Lab Results
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Quick Access</h5>
+            </div>
+            <div class="card-body d-flex flex-wrap gap-2">
                 <a href="/health-profile" class="btn btn-outline-primary">
-                    View Profile
+                    Health Profile
                 </a>
-            </div>
-        </div>
-
-        <div class="col-md-4">
-            <div class="card shadow-sm p-3">
-                <h5>Medical Documents</h5>
-                <p class="text-muted">Upload and manage medical records.</p>
+                <a href="/lab-reports" class="btn btn-outline-primary">
+                    Upload Lab Report
+                </a>
                 <a href="/medical-documents" class="btn btn-outline-primary">
-                    View Documents
+                    Upload Medical Document
+                </a>
+                <a href="/doctor-case-notes" class="btn btn-outline-primary">
+                    Doctor Case Notes
                 </a>
             </div>
         </div>
-    </div>
+    }
 </div>
+
+@code {
+    private string? CurrentUserId;
+    private bool Loading = true;
+
+    private int DocumentCount;
+    private int LabResultCount;
+    private int CaseNoteCount;
+
+    private List<MedicalDocument> RecentDocuments = new();
+    private List<LabResult> RecentLabResults = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+
+        CurrentUserId = auth.User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrWhiteSpace(CurrentUserId))
+        {
+            Loading = false;
+            return;
+        }
+
+        DocumentCount = await Db.MedicalDocuments
+            .CountAsync(d => d.UserId == CurrentUserId);
+
+        CaseNoteCount = await Db.MedicalDocuments
+            .CountAsync(d =>
+                d.UserId == CurrentUserId &&
+                d.Category == "Doctor Case Note");
+
+        LabResultCount = await Db.LabResults
+            .CountAsync(r => r.UserId == CurrentUserId);
+
+        RecentDocuments = await Db.MedicalDocuments
+            .AsNoTracking()
+            .Where(d => d.UserId == CurrentUserId)
+            .OrderByDescending(d => d.UploadedAt)
+            .Take(5)
+            .ToListAsync();
+
+        RecentLabResults = await Db.LabResults
+            .AsNoTracking()
+            .Where(r => r.UserId == CurrentUserId)
+            .OrderByDescending(r => r.TestDate)
+            .Take(5)
+            .ToListAsync();
+
+        Loading = false;
+    }
+}
